@@ -3,8 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import {createProxyMiddleware} from 'http-proxy-middleware';
-import {ClientRequest} from 'http';
+import {createProxyMiddleware, Options} from 'http-proxy-middleware';
 import {errorHandler, notFound} from './middlewares';
 
 const app = express();
@@ -17,35 +16,36 @@ app.disable('x-powered-by');
 const services = [
   {
     route: '/api1',
-    target: 'https://dummy.example.com/api1',
+    target: 'https://media2.edu.metropolia.fi/openapi',
   },
   {
     route: '/api2',
-    target: 'https://dummy.example.com/api2',
+    target: 'https://media2.edu.metropolia.fi/media-api',
   },
   {
     route: '/weather',
-    target: 'https://dummy.example.com/api3',
-    on: {
-      proxyReq: (proxyReq: ClientRequest) => {
-        proxyReq.path += '&appid=your_api_key';
-      },
+    target: 'https://api.openweathermap.org',
+    changeOrigin: true,
+    pathRewrite: (path: string) => {
+      const city = path.replace(/^\/weather\//, '');
+      return `/data/2.5/weather?q=${city}&appid=7c42463f9762df30e2f0f703a1115cd8`;
     },
   },
 ];
 
-services.forEach(({route, target, on}) => {
-  const proxyOptions = {
-    on,
-    target,
+services.forEach((svc) => {
+  const {route, ...rest} = svc;
+
+  const proxyOptions: Options = {
+    ...rest,
     changeOrigin: true,
-    pathRewrite: {
-      [`^${route}`]: '',
-    },
+    pathRewrite:
+      typeof rest.pathRewrite === 'function'
+        ? rest.pathRewrite
+        : {[`^${route}`]: ''},
     secure: process.env.NODE_ENV === 'production',
   };
 
-  console.log(proxyOptions);
   app.use(route, createProxyMiddleware(proxyOptions));
 });
 
